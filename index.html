@@ -23,7 +23,7 @@ const SPR=[["..#..#..","...##...","..####..",".##..##.","########","#.####.#","#
 const BOSS=["#..............#","##....####....##","###.########.###","################","##.##########.##","##..###..###..##","################",".##.########.##.","..#..##..##..#..","..#..#....#..#.."];
 const ECOL=['#9dff6a',MG,'#ff8a00'],PU={V:['VELOCIDAD',CY,'rate',4],M:['MÚLTIPLE',Y,'multi',3],D:['ABANICO','#f2f2f2','spread',2],L:['1UP','#4dff4d']};
 const SP=new Path2D('M0 143L224 0L225 0L225 143L250 143L250 0L251 0L476 143L476 330L330 240L237 360L145 240L0 330Z');
-let MP=0,MPreq=0,MPerr='',rcode='',LPL,P2,ME,PL=[],sunsub=[],lastS=0,lastG=0,EV=[],sq=0,lastSq=-1,pkn=0,hits=0,fl=0,gfl=0,ping=0,lastPg=0,pk=null;const CH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+let MP=0,MPreq=0,MPerr='',rcode='',LPL,P2,ME,PL=[],sunsub=[],lastS=0,lastG=0,EV=[],sq=0,lastSq=-1,pkn=0,hits=0,fl=0,gfl=0,ping=0,lastPg=0,pk=null,pc=null,dc=null,dcOpen=0;const CH='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 let st='menu',sel=0,diff=1,hs=[],mOn=1,B=[],BL=[],K={},T=0,G={},P={},pb=[],E=[],eb=[],U=[],Pa=[],Bo=null,ptr=0,ac,mg,nb,tk='a',step=0,nt=0;
 try{hs=JSON.parse(localStorage.getItem('nerdvana_hs')||'[]')}catch(e){}
 const stars=[];for(let i=0;i<70;i++)stars.push({x:R()*W,y:R()*H,z:R()*2+.5});
@@ -67,7 +67,16 @@ function take(k,q){snd(660,.25,'square',.07,1320);const p=PU[k];if(k=='L'){if(q.
 function fire(p){const y=p.y-14,n=1+p.multi;snd(880,.07,'square',.025,300);for(let i=0;i<n;i++)pb.push({x:p.x+(i-(n-1)/2)*8,y,vx:0,vy:-640});
 if(p.spread>0)for(const a of p.spread>1?[.2,.42]:[.2]){pb.push({x:p.x,y,vx:-640*M.sin(a),vy:-640*M.cos(a)});pb.push({x:p.x,y,vx:640*M.sin(a),vy:-640*M.cos(a)})}}
 
-function leave(){sunsub.forEach(f=>f&&f());sunsub=[];try{if(rcode&&FBok()&&FB.set){if(MP==1)FB.del('rooms/'+rcode);else if(MP==2)FB.set('rooms/'+rcode+'/j',null)}}catch(e){}MP=0;rcode='';MPerr='';ME=null;P2=null;go('menu')}
+const ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
+function gather(p){return new Promise(r=>{if(p.iceGatheringState=='complete')return r();const f=()=>{if(p.iceGatheringState=='complete'){p.removeEventListener('icegatheringstatechange',f);r()}};p.addEventListener('icegatheringstatechange',f);setTimeout(r,2000)})}
+function wire(ch,onm){ch.onopen=()=>{dc=ch;dcOpen=1};ch.onclose=()=>{if(dc==ch){dc=null;dcOpen=0}};ch.onmessage=e=>{try{onm(JSON.parse(e.data))}catch(x){}}}
+const tsend=o=>{if(dcOpen&&dc&&dc.readyState=='open'&&dc.bufferedAmount<65536){dc.send(o);return 1}return 0};
+async function p2pHost(c){try{pc=new RTCPeerConnection(ICE);wire(pc.createDataChannel('g',{ordered:false,maxRetransmits:0}),onG);await pc.setLocalDescription(await pc.createOffer());await gather(pc);await FB.set('rooms/'+c+'/sig/o',JSON.stringify(pc.localDescription));
+sunsub.push(FB.on('rooms/'+c+'/sig/a',async v=>{if(v&&pc&&!pc.currentRemoteDescription)try{await pc.setRemoteDescription(JSON.parse(v))}catch(e){}}))}catch(e){}}
+function p2pGuest(c){sunsub.push(FB.on('rooms/'+c+'/sig/o',async v=>{if(!v||pc)return;try{pc=new RTCPeerConnection(ICE);pc.ondatachannel=e=>wire(e.channel,apply);await pc.setRemoteDescription(JSON.parse(v));await pc.setLocalDescription(await pc.createAnswer());await gather(pc);await FB.set('rooms/'+c+'/sig/a',JSON.stringify(pc.localDescription))}catch(e){pc=null}}))}
+function onG(v){if(!v||!P2)return;lastPg=v.pg||lastPg;if(P2.dead)return;P2.x=M.max(20,M.min(W-20,+v.x||0));P2.y=M.max(60,M.min(H-40,+v.y||0));
+if(v.h>(P2.h||0)){P2.h=v.h;die(P2)}if(v.pk&&v.pk.n>(P2.pkn||0)){P2.pkn=v.pk.n;const i=U.findIndex(u=>u.k==v.pk.k&&M.abs(u.x-v.pk.x)<70&&M.abs(u.y-v.pk.y)<70);if(i>=0){take(v.pk.k,P2);U.splice(i,1)}}}
+function leave(){try{if(dc)dc.close();if(pc)pc.close()}catch(e){}pc=null;dc=null;dcOpen=0;sunsub.forEach(f=>f&&f());sunsub=[];try{if(rcode&&FBok()&&FB.set){if(MP==1)FB.del('rooms/'+rcode);else if(MP==2)FB.set('rooms/'+rcode+'/j',null)}}catch(e){}MP=0;rcode='';MPerr='';ME=null;P2=null;go('menu')}
 function snap(){const r=Math.round;return{p:PL.map(p=>[r(p.x),r(p.y),p.l,p.inv>0?r(p.inv*10):0,p.dead?1:0,p.rate,p.multi,p.spread]),e:E.filter(e=>e.y>-30).map(e=>[r(e.x),r(e.y),e.ty,e.fl>0?1:0]),b:pb.map(b=>[r(b.x),r(b.y),r(b.vx/10),r(b.vy/10)]),q:eb.map(b=>[r(b.x),r(b.y)]),u:U.map(u=>[r(u.x),r(u.y),u.k]),o:Bo?[r(Bo.x),r(Bo.y),r(Bo.hp),r(Bo.mx),Bo.fl>0?1:0]:0,sc:G.sc,w:G.w,s:G.s,bn:G.ban>0?G.bt:'',ms:G.mt>0?G.msg:'',ov:G.over>0?1:0,fin:st=='mpend'?1:0,ev:EV,sq:++sq,tk,pe:lastPg}}
 function apply(s){if(st=='lobbyG'){go('play');sel=-1}const[a,b]=s.p,h=PL[0],m=ME;[h.x,h.y,h.l,h.inv,h.dead,h.rate,h.multi,h.spread]=a;h.inv/=10;h.dead=!!h.dead;
 if(b[3]/10>m.inv+1){m.x=m.tx=b[0];m.y=m.ty=b[1]}m.l=b[2];m.inv=b[3]/10;m.dead=!!b[4];m.rate=b[5];m.multi=b[6];m.spread=b[7];
@@ -76,13 +85,12 @@ if(s.sq!=lastSq){lastSq=s.sq;(s.ev||[]).forEach(v=>v===0?boom_s():snd(v[0],v[1],
 G.sc=s.sc;G.w=s.w;G.s=s.s;G.ban=s.bn?1:0;G.bt=s.bn;G.mt=s.ms?1:0;G.msg=s.ms;G.over=s.ov?1:0;if(s.fin&&st=='play')go('mpend')}
 async function hostRoom(){MPerr='';try{await FB.anon();let c;for(let t=0;t<5;t++){c=Array.from({length:4},()=>CH[R()*CH.length|0]).join('');if(!(await FB.get('rooms/'+c)))break}
 rcode=c;await FB.set('rooms/'+c,{m:{d:diff,t:Date.now()}});FB.disc('rooms/'+c);MP=1;go('lobbyH');
-sunsub.push(FB.on('rooms/'+c+'/j',v=>{if(v&&st=='lobbyH')newGame();else if(!v&&st=='play'&&P2&&!P2.dead){P2.dead=1;P2.l=0;G.msg='COMPAÑERO DESCONECTADO';G.mt=2.5;if(PL.every(q=>q.dead))G.over=1.8}}));
-sunsub.push(FB.on('rooms/'+c+'/g',v=>{if(!v||!P2)return;lastPg=v.pg||lastPg;if(P2.dead)return;P2.x=M.max(20,M.min(W-20,+v.x||0));P2.y=M.max(60,M.min(H-40,+v.y||0));
-if(v.h>(P2.h||0)){P2.h=v.h;die(P2)}if(v.pk&&v.pk.n>(P2.pkn||0)){P2.pkn=v.pk.n;const i=U.findIndex(u=>u.k==v.pk.k&&M.abs(u.x-v.pk.x)<70&&M.abs(u.y-v.pk.y)<70);if(i>=0){take(v.pk.k,P2);U.splice(i,1)}}}))}catch(e){MPerr='NO SE PUDO CREAR LA SALA';MP=0;rcode='';go('mpmenu')}}
+sunsub.push(FB.on('rooms/'+c+'/j',v=>{if(v&&st=='lobbyH'){newGame();p2pHost(c)}else if(!v&&st=='play'&&P2&&!P2.dead){P2.dead=1;P2.l=0;G.msg='COMPAÑERO DESCONECTADO';G.mt=2.5;if(PL.every(q=>q.dead))G.over=1.8}}));
+sunsub.push(FB.on('rooms/'+c+'/g',onG))}catch(e){MPerr='NO SE PUDO CREAR LA SALA';MP=0;rcode='';go('mpmenu')}}
 async function joinRoom(){const c=(prompt('Ingresá el código de sala (4 letras o números)')||'').trim().toUpperCase();if(!/^[A-Z0-9]{4}$/.test(c))return;MPerr='';rcode=c;MP=2;go('lobbyG');
 try{await FB.anon();const m=await FB.get('rooms/'+c+'/m');if(!m){MPerr='NO EXISTE ESA SALA';return}
 ME={x:W/2+30,y:H-80,tx:W/2+30,ty:H-80,rate:0,multi:0,spread:0,inv:0,dead:0,l:3,c:CY};LPL=ME;hits=0;pkn=0;pk=null;lastSq=-1;PL=[{x:W/2-30,y:H-80,l:3,inv:0,dead:0,rate:0,multi:0,spread:0,c:Y},ME];G={sc:0,w:1,s:1,ban:0,bt:'',mt:0,msg:'',over:0};E=[];pb=[];eb=[];U=[];Pa=[];Bo=null;
-await FB.set('rooms/'+c+'/j',Date.now());FB.disc('rooms/'+c+'/j');
+await FB.set('rooms/'+c+'/j',Date.now());FB.disc('rooms/'+c+'/j');p2pGuest(c);
 sunsub.push(FB.on('rooms/'+c+'/s',v=>{if(v)apply(JSON.parse(v))}));
 sunsub.push(FB.on('rooms/'+c+'/m',v=>{if(!v&&st!='mpend'){MPerr='LA SALA SE CERRÓ';if(st=='play')go('mpend')}}))}catch(e){MPerr='ERROR DE CONEXIÓN'}}
 function mv(p,dt){const sp=270,mx=(K.ArrowRight||K.KeyD?1:0)-(K.ArrowLeft||K.KeyA?1:0),my=(K.ArrowDown||K.KeyS?1:0)-(K.ArrowUp||K.KeyW?1:0);
@@ -92,14 +100,14 @@ function gupd(dt){mv(ME,dt);ME.gr=(ME.gr||0)-dt;if(ac&&ac.state=='suspended')ac.
 for(const b of pb){b.x+=b.vx*dt;b.y+=b.vy*dt}for(const b of eb){b.x+=b.vx*dt;b.y+=b.vy*dt}
 if(!ME.dead&&G.over<=0){if(ME.inv<=0&&ME.gr<=0&&(E.some(e=>e.y>0&&M.abs(e.x-ME.x)<18&&M.abs(e.y-ME.y)<16)||eb.some(b=>M.abs(b.x-ME.x)<9&&M.abs(b.y-ME.y)<10)||(Bo&&M.abs(Bo.x-ME.x)<42&&M.abs(Bo.y-ME.y)<28))){hits++;ME.gr=2.4;ME.x=ME.tx=W/2;ME.y=ME.ty=H-80;eb=[]}
 const i=U.findIndex(u=>M.abs(u.x-ME.x)<20&&M.abs(u.y-ME.y)<20);if(i>=0){const u=U.splice(i,1)[0];pk={n:++pkn,k:u.k,x:u.x,y:u.y}}}
-if(T-lastG>.05&&gfl<4){lastG=T;gfl++;FB.set('rooms/'+rcode+'/g',{x:M.round(ME.x),y:M.round(ME.y),h:hits,pk,pg:Date.now()}).catch(()=>{}).finally(()=>gfl--)}}
+if(T-lastG>(dcOpen?.033:.05)&&(dcOpen||gfl<4)){lastG=T;const o={x:M.round(ME.x),y:M.round(ME.y),h:hits,pk,pg:Date.now()};if(!tsend(JSON.stringify(o))){gfl++;FB.set('rooms/'+rcode+'/g',o).catch(()=>{}).finally(()=>gfl--)}}}
 const HL=()=>MP==1?[P]:PL;const tgt=()=>{const a=PL.filter(p=>!p.dead);return a[R()*a.length|0]||P};
 function mpUI(){
 if(st=='mpmenu'){tx('MULTIJUGADOR',W/2,110,28);tx('DOS NAVES · ONLINE',W/2,138,13,CY);btn('CREAR SALA',W/2,200,240,48,()=>{MPerr='';MPreq=1;go('diff')});btn('UNIRSE A UNA SALA',W/2,264,240,48,joinRoom);btn('VOLVER',W/2,328,240,44,()=>go('menu'));if(MPerr)tx(MPerr,W/2,400,13,'#ff5a5a');tx('Una persona crea la sala y',W/2,470,12,'#aaa');tx('comparte el código con la otra.',W/2,488,12,'#aaa')}
 else if(st=='lobbyH'){tx('TU CÓDIGO',W/2,180,18,CY);tx(rcode,W/2,260,72);tx('ESPERANDO AL OTRO JUGADOR'+'...'.slice(0,(T*2|0)%3+1),W/2,320,13,'#aaa');tx('Pasale el código para que se una',W/2,350,12,'#888');btn('CANCELAR',W/2,420,240,44,leave)}
 else if(st=='lobbyG'){tx('SALA '+rcode,W/2,240,24);tx(MPerr||'Esperando que empiece la partida...',W/2,290,13,MPerr?'#ff5a5a':'#aaa');btn('SALIR',W/2,350,240,44,leave)}
 else if(st=='mpend'){tx('FIN DE LA PARTIDA',W/2,230,28,MG);tx('PUNTAJE '+G.sc,W/2,280,20);tx('NIVEL '+G.w+'-'+G.s,W/2,308,14,CY);btn('MENÚ',W/2,360,240,44,leave)}}
-function end(){if(MP){go('mpend');if(MP==1)FB.set('rooms/'+rcode+'/s',JSON.stringify(snap()));return}
+function end(){if(MP){go('mpend');if(MP==1){const sn=JSON.stringify(snap());tsend(sn);FB.set('rooms/'+rcode+'/s',sn)}return}
 const g=FBok()&&!gerr&&gl,q=G.sc>0&&(g?(g.length<10||G.sc>g[9].s):(hs.length<10||G.sc>hs[hs.length-1].s));if(q&&FBok()&&FB.user){const n=FB.user.name.normalize('NFD').replace(/[^A-Za-z]/g,'').toUpperCase().slice(0,3).padEnd(3,'A');G.ini=[...n].map(c=>c.charCodeAt(0))}go(q?'entry':'over')}
 function saveHs(){const r={n:String.fromCharCode(...G.ini),s:G.sc,l:G.w+'-'+G.s,d:['F','I','D'][diff]};hs.push(r);hs.sort((a,b)=>b.s-a.s);hs=hs.slice(0,10);try{localStorage.setItem('nerdvana_hs',JSON.stringify(hs))}catch(e){}if(FBok()){gl=null;gerr=0;FB.submit(r).catch(()=>{}).then(loadG)}go('scores')}
 function bossAtk(){const v=(150+G.L*3)*D().sp,b=Bo,n=b.n++%3,by=b.y+25;
@@ -108,7 +116,7 @@ else if(n==1){for(let i=0;i<14;i++){const a=i/14*6.283+b.t;ebul(b.x,by,M.cos(a)*
 else for(let i=-3;i<4;i++)ebul(b.x+i*22,by,0,v*1.1)}
 function upd(dt){
 if(G.over>0){G.over-=dt;if(G.over<=0)end()}
-if(MP==1&&T-lastS>.05&&fl<4){lastS=T;fl++;const sn=snap();EV=[];FB.set('rooms/'+rcode+'/s',JSON.stringify(sn)).catch(()=>{}).finally(()=>fl--)}
+if(MP==1&&T-lastS>(dcOpen?.033:.05)&&(dcOpen||fl<4)){lastS=T;const sn=JSON.stringify(snap());EV=[];if(!tsend(sn)){fl++;FB.set('rooms/'+rcode+'/s',sn).catch(()=>{}).finally(()=>fl--)}}
 if(G.ban>0)G.ban-=dt;if(G.mt>0)G.mt-=dt;
 for(const p of PL){p.inv-=dt;if(p.dead)continue;if(p==LPL)mv(p,dt);p.cd-=dt;if(p.cd<=0){p.cd=[.26,.2,.16,.125,.095][p.rate];fire(p)}}
 if(G.clr>0){G.clr-=dt;if(G.clr<=0){if(G.s==4){G.w++;G.s=1}else G.s++;startStage()}}
@@ -146,7 +154,7 @@ tx('NIVEL',282,18,11,CY,'right');tx(G.w+'-'+G.s,282,34,16,Y,'right');
 PL.forEach((p,j)=>{for(let i=0;i<p.l;i++)ship(j?W-24-i*28:24+i*28,H-20,22,p.c)});
 tx('V'+LPL.rate+' M'+LPL.multi+' D'+LPL.spread,W-8,H-46,12,CY,'right');
 if(G.ban>0&&!G.over)tx(G.bt,W/2,280,G.bt.length>16?22:28,Y);
-if(G.mt>0)tx(G.msg,W/2,H-60,16,CY);if(MP==2)tx('PING '+ping+'ms',W/2,52,10,ping>350?'#ff5a5a':'#888');
+if(G.mt>0)tx(G.msg,W/2,H-60,16,CY);if(MP)tx((MP==2?'PING '+ping+'ms · ':'')+(dcOpen?'DIRECTO':'SERVIDOR'),W/2,52,10,MP==2&&ping>350?'#ff5a5a':'#888');
 if(G.over>0)tx('GAME OVER',W/2,300,40,MG)}
 function frame(dt){T+=dt;B=[];X.fillStyle=BK;X.fillRect(0,0,W,H);
 const sv=st=='play'?1:.4;for(const s of stars){s.y+=s.z*30*sv*dt;if(s.y>H){s.y=0;s.x=R()*W}X.fillStyle=s.z>2?CY:'#555';X.fillRect(s.x,s.y,s.z>2?2:1,s.z>2?2:1)}
